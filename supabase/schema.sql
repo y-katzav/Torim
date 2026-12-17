@@ -129,6 +129,7 @@ create table public.bookings (
   ends_at                         timestamptz not null,   -- set by trigger from duration snapshot
   status                          public.booking_status not null default 'scheduled',
   -- Snapshots locked at creation by trigger (client input is ignored).
+  service_title_snapshot          text not null,
   service_price_snapshot          numeric(10,2) not null,
   cancellation_fee_pct_snapshot   numeric(5,2) not null,
   cancellation_fee_cap_snapshot   numeric(10,2),
@@ -315,7 +316,7 @@ declare
   v_service  record;
   v_provider record;
 begin
-  select s.provider_id, s.price, s.duration_minutes, s.is_active into v_service
+  select s.provider_id, s.title, s.price, s.duration_minutes, s.is_active into v_service
   from public.services s where s.id = new.service_id;
   if not found or not v_service.is_active then
     raise exception 'השירות אינו זמין' using errcode = '23514';
@@ -324,6 +325,7 @@ begin
   from public.providers pr where pr.id = v_service.provider_id;
 
   new.provider_id                   := v_service.provider_id;
+  new.service_title_snapshot        := v_service.title;
   new.service_price_snapshot        := v_service.price;
   new.duration_minutes_snapshot     := v_service.duration_minutes;
   new.ends_at                       := new.scheduled_at + make_interval(mins => v_service.duration_minutes);
@@ -704,9 +706,8 @@ begin
   if pc.tranzila_token is null or pc.card_expiry is null then
     raise exception 'NO_PAYMENT_METHOD' using errcode = '55000';
   end if;
-  if p.tranzila_supplier is null or p.tranzila_pw_encrypted is null then
-    raise exception 'TERMINAL_NOT_CONFIGURED' using errcode = '55000';
-  end if;
+  -- Terminal credentials (supplier / password) are validated by the API route,
+  -- because mock mode (USE_MOCK_PAYMENTS=true) runs without them.
 
   v_amount := private.calc_cancellation_fee(b.service_price_snapshot,
                                             b.cancellation_fee_pct_snapshot,
