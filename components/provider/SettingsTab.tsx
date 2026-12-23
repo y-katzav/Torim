@@ -19,10 +19,10 @@ export function SettingsTab({ data, reload, mockPayments }:
     const capRaw = String(f.get('cap')).trim();
     const cap = capRaw === '' ? null : Number(capRaw);
     const name = String(f.get('name')).trim();
-    if (!name) return setMsg({ kind: 'error', text: 'יש להזין שם עסק', section: 'business' });
+    if (!name || name.length > 200) return setMsg({ kind: 'error', text: 'יש להזין שם עסק (עד 200 תווים)', section: 'business' });
     if (!(pct >= 0 && pct <= 100)) return setMsg({ kind: 'error', text: 'אחוז דמי הביטול חייב להיות בין 0 ל-100', section: 'business' });
-    if (!Number.isInteger(hours) || hours < 0) return setMsg({ kind: 'error', text: 'מספר השעות חייב להיות מספר שלם חיובי', section: 'business' });
-    if (cap !== null && !(cap >= 0)) return setMsg({ kind: 'error', text: 'תקרת דמי הביטול לא תקינה', section: 'business' });
+    if (!Number.isInteger(hours) || hours < 0 || hours > 8760) return setMsg({ kind: 'error', text: 'מספר השעות חייב להיות מספר שלם בין 0 ל-8760', section: 'business' });
+    if (cap !== null && !(cap >= 0 && cap <= 100000)) return setMsg({ kind: 'error', text: 'תקרת דמי הביטול לא תקינה', section: 'business' });
     setBusy(true);
     const { error } = await supabaseBrowser().from('providers').update({
       business_name: name, default_cancellation_pct: pct, free_cancel_hours: hours, cancellation_fee_cap: cap,
@@ -39,16 +39,27 @@ export function SettingsTab({ data, reload, mockPayments }:
     const form = e.currentTarget;
     const f = new FormData(form);
     setBusy(true);
-    const res = await fetch('/api/provider/terminal', {
+    const payload = { supplier: String(f.get('supplier')), password: String(f.get('password') ?? ''), clearSavedCards: false };
+    let res = await fetch('/api/provider/terminal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ supplier: String(f.get('supplier')), password: String(f.get('password') ?? '') }),
+      body: JSON.stringify(payload),
     });
-    const body = await res.json().catch(() => ({}));
+    let body = await res.json().catch(() => ({}));
+    if (res.status === 409 && body.code === 'SUPPLIER_CHANGE_BLOCKED') {
+      if (confirm(`${body.error}\n\nלהמשיך ולהחליף מסוף?`)) {
+        res = await fetch('/api/provider/terminal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, clearSavedCards: true }),
+        });
+        body = await res.json().catch(() => ({}));
+      }
+    }
     setBusy(false);
     (form.elements.namedItem('password') as HTMLInputElement).value = '';
     setMsg(res.ok
-      ? { kind: 'success', text: 'פרטי המסוף נשמרו', section: 'terminal' }
+      ? { kind: 'success', text: body.clearedSavedCards ? `פרטי המסוף נשמרו. נוקו ${body.clearedSavedCards} כרטיסים שמורים מהמסוף הקודם.` : 'פרטי המסוף נשמרו', section: 'terminal' }
       : { kind: 'error', text: body.error ?? 'השמירה נכשלה', section: 'terminal' });
     await reload();
   }

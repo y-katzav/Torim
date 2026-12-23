@@ -125,6 +125,11 @@ export function AuthForm({ mode, invite, inviteBusiness, notice }: {
         </Button>
       </form>
 
+      {mode === 'login' && (
+        <p className="text-center text-sm">
+          <Link className="text-slate-500 hover:underline" href="/forgot-password">שכחתי סיסמה</Link>
+        </p>
+      )}
       <p className="text-center text-sm text-slate-600">
         {mode === 'login' ? 'אין לכם חשבון? ' : 'כבר יש לכם חשבון? '}
         <Link className="font-medium text-brand-700 hover:underline" href={`/${mode === 'login' ? 'signup' : 'login'}${inviteQs}`}>

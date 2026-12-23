@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal } from '@/components/ui';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import {
-  BOOKING_STATUS_LABEL, bookingFee, formatDateTime, formatILS, type Booking, type BookingStatus,
+  BOOKING_STATUS_LABEL, bookingFee, formatDateTime, formatILS, freeCancelDeadline, type Booking, type BookingStatus,
 } from '@/lib/types';
 import { clientDisplayName, type ProviderData } from './useProviderData';
 
@@ -12,7 +12,7 @@ const STATUS_COLOR: Record<BookingStatus, 'green' | 'yellow' | 'red' | 'gray' | 
   charge_pending: 'yellow', charge_failed: 'red',
 };
 
-type Action = 'complete' | 'cancel_free' | 'cancel_charge';
+type Action = 'complete' | 'cancel_free' | 'cancel_charge' | 'resolve_pending_charged' | 'resolve_pending_failed';
 
 export function BookingsTab({ data, reload }: { data: ProviderData; reload: () => Promise<void> }) {
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warning'; text: string } | null>(null);
@@ -66,7 +66,21 @@ export function BookingsTab({ data, reload }: { data: ProviderData; reload: () =
             <>
               <Button variant="secondary" disabled={busy} onClick={() => act(b, 'complete')}>סמן כהושלם</Button>
               <Button variant="secondary" disabled={busy} onClick={() => confirm('לבטל את התור ללא חיוב?') && act(b, 'cancel_free')}>ביטול ללא חיוב</Button>
-              <Button variant="danger" disabled={busy} onClick={() => setConfirmCharge(b)}>ביטול וחיוב {b.cancellation_fee_pct_snapshot}%</Button>
+              <Button variant="danger" disabled={busy || Date.now() <= freeCancelDeadline(b).getTime()}
+                title={Date.now() <= freeCancelDeadline(b).getTime() ? `חיוב אפשרי רק אחרי ${formatDateTime(freeCancelDeadline(b))} (סוף חלון הביטול החינמי)` : undefined}
+                onClick={() => setConfirmCharge(b)}>ביטול וחיוב {b.cancellation_fee_pct_snapshot}%</Button>
+            </>
+          )}
+          {b.status === 'charge_pending' && (
+            <>
+              <Button variant="secondary" disabled={busy}
+                onClick={() => confirm('בדקתם בפורטל טרנזילה שהחיוב אכן בוצע? התור יסומן כבוטל וחויב.') && act(b, 'resolve_pending_charged')}>
+                בדקתי בטרנזילה – חויב
+              </Button>
+              <Button variant="ghost" disabled={busy}
+                onClick={() => confirm('בדקתם בפורטל טרנזילה שלא בוצע חיוב? התור יסומן כבוטל ללא חיוב שנגבה, ואפשר יהיה לנסות לחייב שוב.') && act(b, 'resolve_pending_failed')}>
+                בדקתי בטרנזילה – לא חויב
+              </Button>
             </>
           )}
           {b.status === 'charge_failed' && (

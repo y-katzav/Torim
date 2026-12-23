@@ -2,7 +2,7 @@ import 'server-only';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import type { Database } from '@/lib/database.types';
-import { env } from '@/lib/env';
+import { env, isSupabaseConfigured } from '@/lib/env';
 
 /** Acts as the logged-in user: RLS applies. */
 export async function supabaseServer() {
@@ -21,8 +21,12 @@ export async function supabaseServer() {
   });
 }
 
-/** Returns the verified user + profile, or null. */
+/** Returns the verified user + profile, or nulls (also when Supabase isn't connected yet). */
 export async function getSessionProfile() {
+  if (!isSupabaseConfigured()) {
+    // Callers must check user/profile before using `supabase` (they all do).
+    return { supabase: null as never, user: null, profile: null } as const;
+  }
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { supabase, user: null, profile: null } as const;

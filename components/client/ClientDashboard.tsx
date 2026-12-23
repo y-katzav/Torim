@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal } from '@/components/ui';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import {
-  BOOKING_STATUS_LABEL, bookingFee, calcCancellationFee, formatDateTime, formatILS,
+  BOOKING_STATUS_LABEL, bookingFee, calcCancellationFee, formatDateTime, formatILS, termsMatchCurrentPolicy,
   type Booking, type Provider, type ProviderClient, type Service,
 } from '@/lib/types';
 import { useClientData } from './useClientData';
@@ -46,7 +46,7 @@ export function ClientDashboard({ clientId, mockPayments, notice }:
             const provider = data.providers[link.provider_id];
             if (!provider) return null;
             const services = data.services.filter((s) => s.provider_id === link.provider_id);
-            const ready = link.has_payment_method && !!link.terms_accepted_at;
+            const ready = link.has_payment_method && termsMatchCurrentPolicy(link, provider);
             return (
               <Card key={link.id} className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -57,7 +57,7 @@ export function ClientDashboard({ clientId, mockPayments, notice }:
                   <div className="flex flex-col items-end gap-2">
                     {ready
                       ? <Badge color="green">אמצעי תשלום:&nbsp;<span dir="ltr">**** {link.card_last4}</span></Badge>
-                      : <Badge color="yellow">נדרש אמצעי תשלום</Badge>}
+                      : <Badge color="yellow">{link.has_payment_method ? 'המדיניות השתנתה – נדרש אישור מחדש' : 'נדרש אמצעי תשלום'}</Badge>}
                     <Button variant={ready ? 'secondary' : 'primary'} onClick={() => setSetupFor(link)}>
                       {ready ? 'החלפת אמצעי תשלום' : 'הגדר אמצעי תשלום ואשר מדיניות ביטולים'}
                     </Button>

@@ -81,12 +81,15 @@ reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c2',false); set role authenticated;
 select accept_invite(:'tok') as "C2 accept";
 select t_try(format('select accept_invite(%L)', :'tok')) as "reuse token (expect ERR)";
+select t_try($q$insert into bookings(client_id,service_id,scheduled_at) values ('00000000-0000-0000-0000-0000000000c2','00000000-0000-0000-0000-00000000005a', now()+interval '6 days')$q$) as "book w/o card+terms (expect ERR)";
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false); set role authenticated;
 select t_try(format('select accept_invite(%L)', 'abc')) as "provider accept (expect ERR)";
 reset role;
 
 -- ===== C1 views & bookings
+reset role;
+update provider_clients set tranzila_token='TOK1', card_expiry='1229', card_last4='4242', terms_accepted_at=now(), terms_pct_snapshot=5, terms_cap_snapshot=100, terms_free_hours_snapshot=24 where id='00000000-0000-0000-0000-0000000000b1';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false); set role authenticated;
 select string_agg(title, ',') as "C1 sees services (expect only שיעור פרטי)" from services;
 insert into bookings(client_id,service_id,scheduled_at,provider_id) values
@@ -115,12 +118,17 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1'
 select t_try($q$update bookings set status='cancelled_free' where id='00000000-0000-0000-0000-0000000000e2'$q$) as "late free cancel (expect ERR)";
 reset role;
 set role service_role;
+update provider_clients set terms_accepted_at=null, terms_pct_snapshot=null where id='00000000-0000-0000-0000-0000000000b1';
 select t_try($q$select * from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e2','00000000-0000-0000-0000-0000000000c1')$q$) as "charge w/o terms (expect ERR TERMS)";
-update provider_clients set tranzila_token='TK123', card_expiry='1229', card_last4='4242', terms_accepted_at=now(), terms_accepted_ip='1.2.3.4' where id='00000000-0000-0000-0000-0000000000b1';
+update provider_clients set tranzila_token='TOK1', card_expiry='1229', card_last4='4242', terms_accepted_at=now(), terms_pct_snapshot=5, terms_cap_snapshot=100, terms_free_hours_snapshot=24 where id='00000000-0000-0000-0000-0000000000b1';
 select amount, supplier, password_encrypted, token, expdate from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e2','00000000-0000-0000-0000-0000000000c1');
 select t_try($q$select * from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e2','00000000-0000-0000-0000-0000000000a1')$q$) as "double lock (expect ERR)";
 select status, charged_amount, tranzila_confirmation_code from finalize_booking_charge('00000000-0000-0000-0000-0000000000e2', true, 5, '000', 'MOCK-1');
+insert into bookings(id,client_id,service_id,scheduled_at,provider_id) values
+ ('00000000-0000-0000-0000-0000000000e4','00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-00000000005a', now()+interval '3 days','00000000-0000-0000-0000-0000000000a1');
+select t_try($q$select * from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e4','00000000-0000-0000-0000-0000000000a1')$q$) as "provider early charge (expect ERR WITHIN_FREE)";
 select amount as "VIP fee capped (expect 100)" from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e3','00000000-0000-0000-0000-0000000000a1');
+select t_try($q$select * from finalize_booking_charge('00000000-0000-0000-0000-0000000000e3', true, 999, '000', 'X')$q$) as "finalize wrong amount (expect ERR)";
 select status from finalize_booking_charge('00000000-0000-0000-0000-0000000000e3', false, 100, '004', null);
 reset role;
 
@@ -131,7 +139,7 @@ select has_payment_method, card_last4 from provider_clients where id='00000000-0
 update provider_clients set status='blocked' where id='00000000-0000-0000-0000-0000000000b1';
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false); set role authenticated;
-select concat_ws(',', (select count(*) from providers), (select count(*) from services), (select count(*) from bookings), (select count(*) from profiles)) as "C1 blocked (expect 0,0,3,1)";
+select concat_ws(',', (select count(*) from providers), (select count(*) from services), (select count(*) from bookings), (select count(*) from profiles)) as "C1 blocked (expect 0,0,4,1)";
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false); set role authenticated;
 select string_agg(coalesce(nullif(full_name,''),email),',') as "P1 sees profiles" from profiles;
@@ -144,3 +152,14 @@ select t_try($q$insert into bookings(client_id,service_id,scheduled_at) values (
 select t_try($q$insert into bookings(client_id,service_id,scheduled_at) values ('00000000-0000-0000-0000-0000000000c2','00000000-0000-0000-0000-00000000005c', now()+interval '12 days')$q$) as "P1 books P2 service (expect ERR)";
 select t_try($q$update bookings set status='completed' where client_id='00000000-0000-0000-0000-0000000000c2'$q$) as "P1 completes (expect ok)";
 select t_try($q$update bookings set status='scheduled' where client_id='00000000-0000-0000-0000-0000000000c2'$q$) as "reopen completed (expect ERR)";
+
+-- ===== phone invite matching: provider typed 050-..., auth phone is +972...
+reset role;
+insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000c4','c4@x.com','+972501234567',now(),'{"role":"client"}');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false); set role authenticated;
+insert into provider_clients(provider_id,invited_phone) values ('00000000-0000-0000-0000-0000000000a1','050-1234567');
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c4',false); set role authenticated;
+select claim_pending_invites() as "C4 claims by phone (expect 1)";
+reset role;

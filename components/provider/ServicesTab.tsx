@@ -9,8 +9,8 @@ type Draft = { title: string; price: string; duration: string };
 const EMPTY_DRAFT: Draft = { title: '', price: '', duration: '60' };
 
 function validate(d: Draft): string | null {
-  if (!d.title.trim()) return 'יש להזין שם לשירות';
-  if (!(Number(d.price) >= 0) || d.price === '') return 'יש להזין מחיר תקין';
+  if (!d.title.trim() || d.title.trim().length > 200) return 'יש להזין שם לשירות (עד 200 תווים)';
+  if (!(Number(d.price) >= 0 && Number(d.price) <= 99999999) || d.price === '') return 'יש להזין מחיר תקין';
   const m = Number(d.duration);
   if (!Number.isInteger(m) || m <= 0 || m > 1440) return 'משך בדקות חייב להיות מספר שלם בין 1 ל-1440';
   return null;

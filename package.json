@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test tests/*.test.ts",
+    "test:sql": "node --no-warnings scripts/run-sql-tests.mjs",
+    "check-setup": "node --no-warnings scripts/check-setup.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

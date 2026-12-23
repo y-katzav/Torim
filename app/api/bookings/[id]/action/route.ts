@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { jsonError, readJson, requireRole } from '@/lib/api';
 import { providerBookingAction, type ProviderBookingAction } from '@/lib/payments/cancellation';
 
-const ACTIONS: ProviderBookingAction[] = ['complete', 'cancel_free', 'cancel_charge'];
+const ACTIONS: ProviderBookingAction[] = ['complete', 'cancel_free', 'cancel_charge', 'resolve_pending_charged', 'resolve_pending_failed'];
 
 /** Provider: { action: 'complete' | 'cancel_free' | 'cancel_charge' } */
 export async function POST(req: NextRequest, { params }: RouteContext<'/api/bookings/[id]/action'>) {

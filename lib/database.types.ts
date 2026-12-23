@@ -136,6 +136,11 @@ export type Database = {
           has_payment_method: boolean;
           terms_accepted_at: Timestamp | null;
           terms_accepted_ip: string | null;
+          terms_pct_snapshot: number | null;
+          terms_cap_snapshot: number | null;
+          terms_free_hours_snapshot: number | null;
+          token_setup_nonce_hash: string | null;
+          token_setup_expires_at: Timestamp | null;
           created_at: Timestamp;
         };
         Insert: {
@@ -157,6 +162,11 @@ export type Database = {
           card_last4?: string | null;
           terms_accepted_at?: Timestamp | null;
           terms_accepted_ip?: string | null;
+          terms_pct_snapshot?: number | null;
+          terms_cap_snapshot?: number | null;
+          terms_free_hours_snapshot?: number | null;
+          token_setup_nonce_hash?: string | null;
+          token_setup_expires_at?: Timestamp | null;
         };
         Relationships: [
           {
@@ -205,6 +215,7 @@ export type Database = {
         Update: {
           status?: BookingStatus;
           // service-role only:
+          charged_amount?: number;
           tranzila_response_code?: string | null;
           tranzila_confirmation_code?: string | null;
         };

@@ -1,7 +1,10 @@
 import 'server-only';
 import { env } from '@/lib/env';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { signState, verifyState } from './crypto';
+import { decryptSecret, nonceMatchesHash, signState, verifyState } from './crypto';
+import { parseChargeResponse, parseTokenCallback, type TokenCallbackPayload } from './tranzila-payload';
+
+export type { TokenCallbackPayload };
 
 /*
  * Tranzila integration (one terminal per provider).
@@ -10,15 +13,24 @@ import { signState, verifyState } from './crypto';
  * /payments/mock-card page, which posts a Tranzila-shaped payload to the same
  * callback route, so the token flow is exercised end-to-end.
  *
- * Live mode — confirm with Tranzila before going live:
- *   - the terminal has tokenization (TranzilaTK) and "VK" (verify-only) enabled
- *   - the notify URL below is allowed for the terminal
- *   - field names below match your terminal's API version
+ * Live mode — confirm with Tranzila before going live (see SETUP.md):
+ *   - tokenization (TranzilaTK) + VK verify enabled on the terminal
+ *   - custom field `pc_state` is echoed back in the notify payload
+ *   - token charges via tranzila31tk.cgi are enabled (TRANZILA_CHARGE_URL)
+ *   - server-to-server verify tranmode (TRANZILA_VERIFY_TRANMODE, default N=J2)
+ *   - the notify URL is allowed; optionally TRANZILA_NOTIFY_IPS allow-list
+ *
+ * Callback authenticity (defense in depth):
+ *   1. Signed, expiring state binds the payload to one provider_clients row.
+ *   2. One-time nonce: only its hash is stored (by the setup route) and it is
+ *      consumed atomically on success, so a captured payload can't be replayed.
+ *   3. The token is verified server-to-server against the provider's terminal
+ *      (tranmode N/V with the terminal password) before it is stored, so a
+ *      fabricated token posted by the client is rejected.
+ *   4. Optional source-IP allow-list (TRANZILA_NOTIFY_IPS) in the route.
  */
 
 // ---------- Types ----------
-
-export type TokenCallbackPayload = Record<string, string | undefined>;
 
 export type TokenCallbackResult =
   | { ok: true; providerClientId: string; last4: string; expiry: string }
@@ -37,17 +49,24 @@ export interface ChargeResult {
   success: boolean;
   responseCode: string;
   confirmationCode: string | null;
-  /** true when we could not determine the outcome (network error / timeout). */
+  /** true when we could not determine the outcome (network error / 5xx / timeout). */
   unknown?: boolean;
+  /** true when Tranzila answered but recording the result in the DB failed. */
+  dbError?: boolean;
 }
 
 /** Name of the custom field Tranzila echoes back to us. */
 export const STATE_FIELD = 'pc_state';
+export const TOKEN_SETUP_TTL_SECONDS = 30 * 60;
 
 // ---------- 1. Tokenization iframe ----------
 
-export function createTokenizationIframeUrl(supplier: string | null, providerClientId: string): string {
-  const state = signState(providerClientId);
+export function createTokenizationIframeUrl(
+  supplier: string | null,
+  providerClientId: string,
+  nonce: string,
+): string {
+  const state = signState(providerClientId, nonce, TOKEN_SETUP_TTL_SECONDS);
   const app = env.appUrl();
 
   if (env.useMockPayments()) {
@@ -74,54 +93,126 @@ export function createTokenizationIframeUrl(supplier: string | null, providerCli
 
 // ---------- 2. Token callback ----------
 
-const pad2 = (s: string) => s.padStart(2, '0');
-
 /**
- * Parses Tranzila's notify payload and stores the token on provider_clients.
- *
- * TODO before going live: the signed state proves WHICH link the payload is for,
- * but the client can see that state in the iframe URL. Also confirm the
- * transaction with Tranzila (or accept notifies only from Tranzila's IPs) so a
- * client can't post a fabricated token for their own link.
+ * Verifies a token server-to-server against the provider's terminal without
+ * charging (tranmode N = J2 validity check, V = J5 hold). A fabricated token
+ * or a token from another terminal fails here.
  */
-export async function handleTokenCallback(payload: TokenCallbackPayload): Promise<TokenCallbackResult> {
-  const providerClientId = verifyState(payload[STATE_FIELD]);
-  if (!providerClientId) return { ok: false, error: 'INVALID_STATE' };
-
-  if (payload.Response !== '000') return { ok: false, error: `DECLINED_${payload.Response ?? 'NONE'}` };
-
-  const token = payload.TranzilaTK?.trim();
-  const month = (payload.expmonth ?? '').trim();
-  const year = (payload.expyear ?? '').trim();
-  const last4 = (payload.ccno ?? '').replace(/\D/g, '').slice(-4);
-  if (!token || !/^[A-Za-z0-9-]{4,64}$/.test(token)) return { ok: false, error: 'MISSING_TOKEN' };
-  if (!/^\d{1,2}$/.test(month) || +month < 1 || +month > 12 || !/^\d{2}(\d{2})?$/.test(year)) {
-    return { ok: false, error: 'INVALID_EXPIRY' };
+async function verifyTokenWithTranzila(args: {
+  supplier: string;
+  password: string;
+  token: string;
+  expdate: string;
+  last4: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const mode = env.tranzilaVerifyTranmode();
+  if (mode === 'OFF') return { ok: true };
+  const body = new URLSearchParams({
+    supplier: args.supplier,
+    TranzilaPW: args.password,
+    TranzilaTK: args.token,
+    expdate: args.expdate,
+    sum: '1',
+    currency: '1',
+    cred_type: '1',
+    tranmode: mode,
+    pdesc: 'Card verification',
+  });
+  try {
+    const res = await fetch(env.tranzilaChargeUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      signal: AbortSignal.timeout(25_000),
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    const parsed = parseChargeResponse(res.status, text);
+    if (parsed.unknown) return { ok: false, error: 'TOKEN_VERIFY_UNAVAILABLE' };
+    if (!parsed.success) return { ok: false, error: `TOKEN_VERIFY_FAILED_${parsed.responseCode}` };
+    const echoedLast4 = (new URLSearchParams(text.trim()).get('ccno') ?? '').replace(/\D/g, '').slice(-4);
+    if (echoedLast4 && echoedLast4 !== args.last4) return { ok: false, error: 'TOKEN_CARD_MISMATCH' };
+    return { ok: true };
+  } catch (err) {
+    console.error('[tranzila] token verify failed', (err as Error).message);
+    return { ok: false, error: 'TOKEN_VERIFY_UNAVAILABLE' };
   }
-  if (!/^\d{4}$/.test(last4)) return { ok: false, error: 'INVALID_CARD' };
-  const expiry = pad2(month) + year.slice(-2); // MMYY
+}
+
+export async function handleTokenCallback(payload: TokenCallbackPayload): Promise<TokenCallbackResult> {
+  const state = verifyState(payload[STATE_FIELD]);
+  if (!state) return { ok: false, error: 'INVALID_STATE' };
 
   const db = supabaseAdmin();
   const { data: pc } = await db
     .from('provider_clients')
-    .select('id, status, terms_accepted_at')
-    .eq('id', providerClientId)
-    .single();
+    .select('id, provider_id, status, terms_accepted_at, token_setup_nonce_hash, token_setup_expires_at')
+    .eq('id', state.providerClientId)
+    .maybeSingle();
   if (!pc || pc.status !== 'active') return { ok: false, error: 'LINK_NOT_ACTIVE' };
   if (!pc.terms_accepted_at) return { ok: false, error: 'TERMS_NOT_ACCEPTED' };
+  if (!nonceMatchesHash(state.nonce, pc.token_setup_nonce_hash)) return { ok: false, error: 'INVALID_NONCE' };
+  if (!pc.token_setup_expires_at || new Date(pc.token_setup_expires_at).getTime() < Date.now()) {
+    return { ok: false, error: 'STATE_EXPIRED' };
+  }
 
-  const { error } = await db
+  const { data: provider } = await db
+    .from('providers')
+    .select('tranzila_supplier, tranzila_pw_encrypted')
+    .eq('id', pc.provider_id)
+    .maybeSingle();
+
+  const parsed = parseTokenCallback(payload, { expectedSupplier: provider?.tranzila_supplier ?? null });
+  if (!parsed.ok) return parsed; // decline/shape error: nonce stays usable for an iframe retry
+  const { token, last4, expiry } = parsed.value;
+
+  if (!env.useMockPayments()) {
+    if (!provider?.tranzila_supplier || !provider.tranzila_pw_encrypted) {
+      return { ok: false, error: 'TERMINAL_NOT_CONFIGURED' };
+    }
+    let password: string;
+    try {
+      password = decryptSecret(provider.tranzila_pw_encrypted);
+    } catch {
+      return { ok: false, error: 'DECRYPT_ERROR' };
+    }
+    const verified = await verifyTokenWithTranzila({
+      supplier: provider.tranzila_supplier,
+      password,
+      token,
+      expdate: expiry,
+      last4,
+    });
+    if (!verified.ok) return verified;
+  }
+
+  // Consume the nonce atomically with storing the token (replay-safe).
+  const { data: updated, error } = await db
     .from('provider_clients')
-    .update({ tranzila_token: token, card_expiry: expiry, card_last4: last4 })
-    .eq('id', providerClientId);
+    .update({
+      tranzila_token: token,
+      card_expiry: expiry,
+      card_last4: last4,
+      token_setup_nonce_hash: null,
+      token_setup_expires_at: null,
+    })
+    .eq('id', pc.id)
+    .eq('token_setup_nonce_hash', pc.token_setup_nonce_hash!)
+    .select('id')
+    .maybeSingle();
   if (error) return { ok: false, error: 'DB_ERROR' };
+  if (!updated) return { ok: false, error: 'INVALID_NONCE' };
 
-  return { ok: true, providerClientId, last4, expiry };
+  return { ok: true, providerClientId: pc.id, last4, expiry };
 }
 
 // ---------- 3. Cancellation fee charge ----------
 
 async function callTranzila(p: ChargeParams): Promise<ChargeResult> {
+  if (!Number.isFinite(p.amount) || p.amount <= 0 || !/^(0[1-9]|1[0-2])\d{2}$/.test(p.expdate)) {
+    return { success: false, responseCode: 'INVALID_CHARGE_PARAMS', confirmationCode: null };
+  }
+
   if (env.useMockPayments()) {
     await new Promise((r) => setTimeout(r, 500));
     // Mock cards ending in 0002 get a mock token that always declines.
@@ -140,8 +231,12 @@ async function callTranzila(p: ChargeParams): Promise<ChargeResult> {
     currency: '1',
     cred_type: '1',
     tranmode: 'A',
-    pdesc: `Cancellation fee ${p.bookingId}`,
+    pdesc: `Cancellation fee ${p.bookingId}`.slice(0, 118),
   });
+  // Duplicate-charge prevention keyed by booking (needs field 20 on the
+  // terminal; see SETUP.md). A retry after a decline is not blocked by it.
+  if (env.tranzilaDcDisable()) body.set('DCdisable', p.bookingId);
+
   try {
     const res = await fetch(env.tranzilaChargeUrl(), {
       method: 'POST',
@@ -150,13 +245,7 @@ async function callTranzila(p: ChargeParams): Promise<ChargeResult> {
       signal: AbortSignal.timeout(25_000),
       cache: 'no-store',
     });
-    const parsed = new URLSearchParams((await res.text()).trim());
-    const responseCode = parsed.get('Response') ?? `HTTP_${res.status}`;
-    return {
-      success: responseCode === '000',
-      responseCode,
-      confirmationCode: parsed.get('ConfirmationCode') || parsed.get('index') || null,
-    };
+    return parseChargeResponse(res.status, await res.text());
   } catch (err) {
     console.error('[tranzila] charge failed', p.bookingId, (err as Error).message);
     return { success: false, responseCode: 'NETWORK_ERROR', confirmationCode: null, unknown: true };
@@ -164,21 +253,23 @@ async function callTranzila(p: ChargeParams): Promise<ChargeResult> {
 }
 
 /**
- * Charges the fee and ALWAYS records tranzila_response_code /
- * tranzila_confirmation_code on the booking. The booking must already be
- * locked in 'charge_pending' (see lock_booking_for_charge).
- * If the outcome is unknown (network error), the booking stays in
- * 'charge_pending' for manual reconciliation in the Tranzila portal.
+ * Charges the fee and records the outcome on the booking. The booking must
+ * already be locked in 'charge_pending' (see lock_booking_for_charge).
+ * Unknown outcome (network/5xx) or a DB recording failure leaves the booking
+ * in 'charge_pending' for manual reconciliation — never silently "failed",
+ * because retrying could double-charge.
  */
 export async function chargeCancellationFee(p: ChargeParams): Promise<ChargeResult> {
   const result = await callTranzila(p);
   const db = supabaseAdmin();
 
   if (result.unknown) {
-    await db
+    const { error } = await db
       .from('bookings')
       .update({ tranzila_response_code: result.responseCode, tranzila_confirmation_code: null })
-      .eq('id', p.bookingId);
+      .eq('id', p.bookingId)
+      .eq('status', 'charge_pending');
+    if (error) console.error('[tranzila] recording unknown outcome failed', p.bookingId, error.message);
     return result;
   }
 
@@ -189,6 +280,9 @@ export async function chargeCancellationFee(p: ChargeParams): Promise<ChargeResu
     p_response_code: result.responseCode,
     p_confirmation_code: result.confirmationCode,
   });
-  if (error) console.error('[tranzila] finalize failed', p.bookingId, error.message);
+  if (error) {
+    console.error('[tranzila] finalize failed', p.bookingId, error.message);
+    return { ...result, dbError: true };
+  }
   return result;
 }
