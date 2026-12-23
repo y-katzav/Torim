@@ -37,8 +37,9 @@ export const env = {
   },
   // Mock unless explicitly set to "false" — never charge real cards by accident.
   useMockPayments: () => parseUseMockPayments(process.env.USE_MOCK_PAYMENTS),
+  // DirectNG host; the legacy direct.tranzila.com iframe loses support 2027-01-01.
   tranzilaIframeBase: () =>
-    (process.env.TRANZILA_IFRAME_BASE?.trim() || 'https://direct.tranzila.com').replace(/\/$/, ''),
+    (process.env.TRANZILA_IFRAME_BASE?.trim() || 'https://directng.tranzila.com').replace(/\/$/, ''),
   // Token charges go to tranzila31tk.cgi (tranzila71u.cgi is the invoice/refund CGI).
   tranzilaChargeUrl: () =>
     process.env.TRANZILA_CHARGE_URL?.trim() || 'https://secure5.tranzila.com/cgi-bin/tranzila31tk.cgi',

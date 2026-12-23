@@ -52,9 +52,10 @@ tranmode are validated, and the token is verified server-to-server against the p
 terminal before it is stored (`TRANZILA_VERIFY_TRANMODE`). An IP allow-list is available
 via `TRANZILA_NOTIFY_IPS`.
 
-⚠️ Tranzila deprecates the legacy iframe integration (`iframenew.php`) with support ending
-2027-01-01 and recommends DirectNG. This code still uses the legacy iframe; migrating is a
-separate change (Handshake V2 + hosted fields) — confirm timelines with Tranzila.
+The iframe uses the DirectNG host (`directng.tranzila.com`); the legacy
+`direct.tranzila.com` iframe loses support on 2027-01-01. Handshake V2 is optional
+fraud prevention — do not enable it on a terminal unless the `thtk` flow is implemented,
+since enabling it makes every transaction require a handshake token.
 
 A booking left in `charge_pending` means the charge outcome is unknown (network error or
 5xx). Never blind-retry: reconcile in the Tranzila portal, then mark it charged/not-charged
