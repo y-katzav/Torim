@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { calcCancellationFee, formatILS } from '@/lib/types';
 import type { ProviderData } from './useProviderData';
 
 export function SettingsTab({ data, reload, mockPayments }:
@@ -65,25 +66,34 @@ export function SettingsTab({ data, reload, mockPayments }:
   }
 
   return (
-    <div className="grid gap-5 md:grid-cols-2">
-      <Card>
-        <form onSubmit={saveBusiness} className="space-y-3">
-          <h2 className="font-semibold">פרטי העסק ומדיניות ביטולים</h2>
+    <div className="grid items-start gap-5 md:grid-cols-2">
+      <Card className="p-6">
+        <form onSubmit={saveBusiness} className="space-y-3.5">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">פרטי העסק ומדיניות ביטולים</h2>
+            <p className="mt-0.5 text-sm leading-relaxed text-slate-500">
+              זו המדיניות שהלקוחות רואים ומאשרים לפני שמירת כרטיס. שינוי שלה יחייב לקוחות קיימים לאשר מחדש לפני קביעת תור נוסף.
+            </p>
+          </div>
           <Field label="שם העסק"><Input name="name" defaultValue={p.business_name} required /></Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="דמי ביטול (%)"><Input name="pct" type="number" min="0" max="100" step="0.1" defaultValue={p.default_cancellation_pct} required /></Field>
-            <Field label="תקרה (₪)" hint="ריק = ללא תקרה"><Input name="cap" type="number" min="0" step="1" defaultValue={p.cancellation_fee_cap ?? ''} /></Field>
+            <Field label="דמי ביטול (%)"><Input name="pct" type="number" min="0" max="100" step="0.1" inputMode="decimal" defaultValue={p.default_cancellation_pct} required /></Field>
+            <Field label="תקרה (₪)" hint="ריק = ללא תקרה"><Input name="cap" type="number" min="0" step="1" inputMode="decimal" defaultValue={p.cancellation_fee_cap ?? ''} /></Field>
           </div>
-          <Field label="ביטול חינם עד (שעות לפני התור)"><Input name="hours" type="number" min="0" step="1" defaultValue={p.free_cancel_hours} required /></Field>
+          <Field label="ביטול חינם עד (שעות לפני התור)"><Input name="hours" type="number" min="0" step="1" inputMode="numeric" defaultValue={p.free_cancel_hours} required /></Field>
+          <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm leading-relaxed text-slate-600 ring-1 ring-inset ring-slate-100">
+            לדוגמה: שירות ב־{formatILS(200)} שיבוטל פחות מ־{p.free_cancel_hours} שעות לפני המועד
+            יחויב ב־<strong className="text-slate-900">{formatILS(calcCancellationFee(200, p.default_cancellation_pct, p.cancellation_fee_cap))}</strong>.
+          </p>
           {msg?.section === 'business' && <Alert kind={msg.kind}>{msg.text}</Alert>}
-          <Button type="submit" disabled={busy}>שמירה</Button>
+          <Button type="submit" loading={busy} className="min-h-12 w-full text-base sm:w-auto sm:px-8">שמירת הגדרות</Button>
         </form>
       </Card>
 
-      <Card>
-        <form onSubmit={saveTerminal} className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">מסוף טרנזילה</h2>
+      <Card className="p-6">
+        <form onSubmit={saveTerminal} className="space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-slate-900">מסוף טרנזילה</h2>
             {p.tranzila_supplier && p.has_tranzila_password ? <Badge color="green">מוגדר</Badge> : <Badge color="yellow">לא הוגדר</Badge>}
           </div>
           {mockPayments && (
@@ -94,13 +104,13 @@ export function SettingsTab({ data, reload, mockPayments }:
           <p className="text-sm text-slate-500">
             הכסף מדמי הביטול נכנס ישירות לחשבון הבנק שלך דרך מסוף הסליקה שלך. פרטים אלה מתקבלים מטרנזילה.
           </p>
-          <Field label="שם מסוף (supplier)"><Input name="supplier" dir="ltr" defaultValue={p.tranzila_supplier ?? ''} /></Field>
+          <Field label="שם מסוף (supplier)"><Input name="supplier" dir="ltr" autoCapitalize="none" autoCorrect="off" autoComplete="off" placeholder="mybusiness" defaultValue={p.tranzila_supplier ?? ''} /></Field>
           <Field label="סיסמת API (TranzilaPW)"
             hint={p.has_tranzila_password ? 'סיסמה שמורה ומוצפנת. השאירו ריק כדי לא לשנות.' : 'הסיסמה נשמרת מוצפנת ואינה מוצגת שוב.'}>
             <Input name="password" type="password" dir="ltr" autoComplete="off" placeholder={p.has_tranzila_password ? '••••••••' : ''} />
           </Field>
           {msg?.section === 'terminal' && <Alert kind={msg.kind}>{msg.text}</Alert>}
-          <Button type="submit" disabled={busy}>שמירת פרטי מסוף</Button>
+          <Button type="submit" loading={busy} className="min-h-12 w-full text-base sm:w-auto sm:px-8">שמירת פרטי מסוף</Button>
         </form>
       </Card>
     </div>

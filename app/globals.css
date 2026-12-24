@@ -2,12 +2,65 @@
 
 @theme {
   --font-sans: "Heebo", system-ui, "Segoe UI", Arial, sans-serif;
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dce8fd;
+  --color-brand-200: #b9d0fb;
+  --color-brand-300: #8db0f7;
+  --color-brand-400: #5d8bf1;
   --color-brand-500: #2f6fed;
-  --color-brand-600: #2259cc;
+  --color-brand-600: #1f57d6;
   --color-brand-700: #1c47a3;
+  --color-brand-800: #1b3c85;
+  --color-brand-900: #1a3568;
 }
 
-html, body { background: #f6f7fb; color: #172033; }
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, rgb(47 111 237 / 0.08), transparent 60%),
+    radial-gradient(50rem 26rem at 0% 0%, rgb(16 185 129 / 0.05), transparent 55%),
+    #f6f7fb;
+  color: #172033;
+  -webkit-tap-highlight-color: transparent;
+}
+
 input, select, textarea { font: inherit; }
+
+::selection {
+  background: var(--color-brand-200);
+}
+
+/* Visible keyboard focus everywhere interactive elements don't define their own. */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* Modal entrance: fade + rise (bottom-sheet feel on mobile). */
+dialog[open] {
+  animation: torim-dialog-in 180ms ease-out;
+}
+dialog::backdrop {
+  background: rgb(15 23 42 / 0.45);
+  backdrop-filter: blur(2px);
+}
+@keyframes torim-dialog-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  dialog[open] { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

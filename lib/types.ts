@@ -84,3 +84,31 @@ const dt = new Intl.DateTimeFormat('he-IL', {
   timeZone: 'Asia/Jerusalem', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 export const formatDateTime = (iso: string | Date) => dt.format(new Date(iso));
+
+/** "45 דק׳" / "שעה" / "שעה וחצי" / "שעתיים" / "שעה ו־15 דק׳" / "3 שעות". */
+export function formatDuration(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} דק׳`;
+  const hours = Math.floor(m / 60);
+  const rest = m % 60;
+  const hoursLabel = hours === 1 ? 'שעה' : hours === 2 ? 'שעתיים' : `${hours} שעות`;
+  if (rest === 0) return hoursLabel;
+  if (hours === 1 && rest === 30) return 'שעה וחצי';
+  return `${hoursLabel} ו־${rest} דק׳`;
+}
+
+const jerusalemDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** 'היום' / 'מחר' / 'אתמול' by Israel calendar day, else null. */
+export function relativeDayLabel(iso: string | Date, now: Date = new Date()): string | null {
+  const dayMs = 86_400_000;
+  const diff = Math.round(
+    (Date.parse(jerusalemDay.format(new Date(iso))) - Date.parse(jerusalemDay.format(now))) / dayMs,
+  );
+  if (diff === 0) return 'היום';
+  if (diff === 1) return 'מחר';
+  if (diff === -1) return 'אתמול';
+  return null;
+}

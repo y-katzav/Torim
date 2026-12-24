@@ -9,7 +9,7 @@ export default async function ClientLayout({ children }: { children: React.React
   return (
     <>
       <AppHeader name={profile.full_name || profile.email || ''} roleLabel="לקוח" />
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6">{children}</main>
     </>
   );
 }
