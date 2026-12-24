@@ -1,3 +1,30 @@
-{"name":"torim","type":"module","engines":{"node":">=24"},
-"scripts":{"start":"node --env-file=.env server.js"},
-"dependencies":{"express":"^4.21.2","cookie-session":"^2.1.0","google-auth-library":"^9.15.0"}}
+{
+  "name": "torim",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test tests/*.test.ts",
+    "test:sql": "node --no-warnings scripts/run-sql-tests.mjs",
+    "check-setup": "node --no-warnings scripts/check-setup.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}

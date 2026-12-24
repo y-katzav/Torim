@@ -1,3 +1,9 @@
 node_modules/
+.next/
+out/
 .env
-data.db*
+.env*.local
+!.env.example
+.next-build/
+*.tsbuildinfo
+next-env.d.ts

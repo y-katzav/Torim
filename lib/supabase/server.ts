@@ -1,0 +1,39 @@
+import 'server-only';
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import type { Database } from '@/lib/database.types';
+import { env, isSupabaseConfigured } from '@/lib/env';
+
+/** Acts as the logged-in user: RLS applies. */
+export async function supabaseServer() {
+  const cookieStore = await cookies();
+  return createServerClient<Database>(env.supabaseUrl(), env.supabaseAnonKey(), {
+    cookies: {
+      getAll: () => cookieStore.getAll(),
+      setAll: (toSet) => {
+        try {
+          toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Called from a Server Component: cookies are refreshed by proxy.ts instead.
+        }
+      },
+    },
+  });
+}
+
+/** Returns the verified user + profile, or nulls (also when Supabase isn't connected yet). */
+export async function getSessionProfile() {
+  if (!isSupabaseConfigured()) {
+    // Callers must check user/profile before using `supabase` (they all do).
+    return { supabase: null as never, user: null, profile: null } as const;
+  }
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { supabase, user: null, profile: null } as const;
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, phone, role, created_at')
+    .eq('id', user.id)
+    .single();
+  return { supabase, user, profile } as const;
+}
