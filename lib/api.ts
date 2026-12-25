@@ -1,14 +1,14 @@
 import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionProfile } from '@/lib/supabase/server';
+import { isSameOrigin } from '@/lib/origin';
 import type { UserRole } from '@/lib/types';
 
 export const jsonError = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 /** Blocks cross-site POSTs (CSRF) on cookie-authenticated routes. */
 export function sameOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get('origin');
-  return !origin || origin === req.nextUrl.origin;
+  return isSameOrigin(req);
 }
 
 export function clientIp(req: NextRequest): string | null {

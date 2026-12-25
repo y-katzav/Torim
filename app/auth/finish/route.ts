@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { type NextRequest } from 'next/server';
+import { redirectTo } from '@/lib/origin';
 import { getSessionProfile } from '@/lib/supabase/server';
 
 /**
@@ -8,23 +9,23 @@ import { getSessionProfile } from '@/lib/supabase/server';
  * Then route to the right dashboard.
  */
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
   const invite = request.nextUrl.searchParams.get('invite');
   const { supabase, user, profile } = await getSessionProfile();
 
-  if (!user) return NextResponse.redirect(new URL('/login', origin));
-  if (!profile) return NextResponse.redirect(new URL('/login?notice=no_profile', origin));
+  if (!user) return redirectTo('/login');
+  if (!profile) return redirectTo('/login?notice=no_profile');
 
   if (profile.role === 'provider') {
-    return NextResponse.redirect(new URL(invite ? '/provider?notice=provider_invite' : '/provider', origin));
+    return redirectTo(invite ? '/provider?notice=provider_invite' : '/provider');
   }
 
-  const dest = new URL('/client', origin);
+  const dest = new URLSearchParams();
   if (invite) {
     const { error } = await supabase.rpc('accept_invite', { p_token: invite });
-    dest.searchParams.set('notice', error ? 'invite_failed' : 'invite_ok');
+    dest.set('notice', error ? 'invite_failed' : 'invite_ok');
     if (error) console.warn('[invite] accept failed:', error.message);
   }
   await supabase.rpc('claim_pending_invites');
-  return NextResponse.redirect(dest);
+  const qs = dest.toString();
+  return redirectTo(qs ? `/client?${qs}` : '/client');
 }

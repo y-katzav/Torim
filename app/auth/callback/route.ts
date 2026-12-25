@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { type NextRequest } from 'next/server';
+import { redirectTo } from '@/lib/origin';
 import { supabaseServer } from '@/lib/supabase/server';
 
 // Email-confirmation / password-reset links land here (PKCE code), then
@@ -16,10 +17,9 @@ export async function GET(request: NextRequest) {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      const next = new URL(nextPath, url.origin);
-      if (invite && nextPath === '/auth/finish') next.searchParams.set('invite', invite);
-      return NextResponse.redirect(next);
+      const qs = invite && nextPath === '/auth/finish' ? `?${new URLSearchParams({ invite })}` : '';
+      return redirectTo(nextPath + qs);
     }
   }
-  return NextResponse.redirect(new URL('/login?notice=confirm_failed', url.origin));
+  return redirectTo('/login?notice=confirm_failed');
 }
