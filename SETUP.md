@@ -34,9 +34,8 @@ npm run check-setup -- --online  # גם בדיקת חיבור ל-Supabase
 ### עובדים ב-GitHub Codespaces?
 כתובת האפליקציה היא לא `localhost` אלא כתובת ה-Codespace, למשל
 `https://<שם>-3000.app.github.dev` (רואים אותה בלשונית **Ports**, פורט 3000).
-- `NEXT_PUBLIC_APP_URL` ב-`.env.local` = הכתובת הזו (בלי `/` בסוף).
-- ב-Supabase: **Site URL** = הכתובת הזו, ו-**Redirect URLs** = הכתובת + `/auth/callback`.
-- Codespace חדש מקבל כתובת חדשה — מעדכנים את שלושתם.
+- `NEXT_PUBLIC_APP_URL`: אפשר להשאיר `http://localhost:3000`. בתוך Codespaces האפליקציה מזהה לבד את כתובת ה-Codespace (`npm run check-setup` מדפיס אותה).
+- ב-Supabase: **Site URL** = כתובת ה-Codespace, ו-**Redirect URLs** = `https://*.app.github.dev/**`, כדי שזה יעבוד גם ב-Codespace חדש.
 
 ### בדיקת זרימה במצב דמו (mock)
 הירשמו כנותן שירות ← הוסיפו שירות ← הזמינו לקוח בקישור ← הירשמו כלקוח (חלון פרטי / מייל אחר)
