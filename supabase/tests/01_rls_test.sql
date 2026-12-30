@@ -130,6 +130,13 @@ select t_try($q$select * from lock_booking_for_charge('00000000-0000-0000-0000-0
 select amount as "VIP fee capped (expect 100)" from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e3','00000000-0000-0000-0000-0000000000a1');
 select t_try($q$select * from finalize_booking_charge('00000000-0000-0000-0000-0000000000e3', true, 999, '000', 'X')$q$) as "finalize wrong amount (expect ERR)";
 select status from finalize_booking_charge('00000000-0000-0000-0000-0000000000e3', false, 100, '004', null);
+-- Policy raised after booking: the old booking is still charged at its own 5% snapshot.
+insert into bookings(id,client_id,service_id,scheduled_at,provider_id) values
+ ('00000000-0000-0000-0000-0000000000e5','00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-00000000005a', now()+interval '2 hours','00000000-0000-0000-0000-0000000000a1');
+update providers set default_cancellation_pct=10 where id='00000000-0000-0000-0000-0000000000a1';
+select amount as "old booking after policy change (expect 5)" from lock_booking_for_charge('00000000-0000-0000-0000-0000000000e5','00000000-0000-0000-0000-0000000000a1');
+select status from finalize_booking_charge('00000000-0000-0000-0000-0000000000e5', true, 5, '000', 'MOCK-2');
+update providers set default_cancellation_pct=5 where id='00000000-0000-0000-0000-0000000000a1';
 reset role;
 
 -- ===== provider waives failed charge, then blocks C1
@@ -139,7 +146,7 @@ select has_payment_method, card_last4 from provider_clients where id='00000000-0
 update provider_clients set status='blocked' where id='00000000-0000-0000-0000-0000000000b1';
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false); set role authenticated;
-select concat_ws(',', (select count(*) from providers), (select count(*) from services), (select count(*) from bookings), (select count(*) from profiles)) as "C1 blocked (expect 0,0,4,1)";
+select concat_ws(',', (select count(*) from providers), (select count(*) from services), (select count(*) from bookings), (select count(*) from profiles)) as "C1 blocked (expect 0,0,5,1)";
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false); set role authenticated;
 select string_agg(coalesce(nullif(full_name,''),email),',') as "P1 sees profiles" from profiles;
