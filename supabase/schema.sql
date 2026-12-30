@@ -785,10 +785,12 @@ begin
   select * into pc from public.provider_clients
    where provider_id = b.provider_id and client_id = b.client_id;
 
-  if pc.terms_accepted_at is null
-     or pc.terms_pct_snapshot is distinct from p.default_cancellation_pct
-     or pc.terms_cap_snapshot is distinct from p.cancellation_fee_cap
-     or pc.terms_free_hours_snapshot is distinct from p.free_cancel_hours then
+  -- The booking itself proves consent to its own terms: it could only be
+  -- created while the client's accepted terms matched the provider's (see
+  -- client_booking_ready), and the fee is computed from the booking's
+  -- snapshot. So a later policy change does not block charging old bookings;
+  -- only a withdrawn consent (terms_accepted_at cleared) does.
+  if pc.terms_accepted_at is null then
     raise exception 'TERMS_NOT_ACCEPTED' using errcode = '55000';
   end if;
   if pc.tranzila_token is null or pc.card_expiry is null then
