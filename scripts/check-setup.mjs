@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseUseMockPayments, validateEnv } from '../lib/env-validation.ts';
+import { codespaceUrl, parseUseMockPayments, resolveAppUrl, validateEnv } from '../lib/env-validation.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const envPath = join(root, '.env.local');
@@ -29,6 +29,13 @@ if (problems.length) {
 }
 
 console.log('✓ כל משתני הסביבה הנדרשים מוגדרים ותקינים');
+
+// Codespaces variables come from the process, not from .env.local.
+const appEnv = { ...env, CODESPACE_NAME: process.env.CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN, PORT: process.env.PORT };
+const publicUrl = resolveAppUrl(appEnv);
+console.log(publicUrl === codespaceUrl(appEnv) && publicUrl !== env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, '')
+  ? `• כתובת האפליקציה: ${publicUrl} (זוהתה אוטומטית מ-Codespaces)`
+  : `• כתובת האפליקציה: ${publicUrl}`);
 console.log(parseUseMockPayments(env.USE_MOCK_PAYMENTS)
   ? '• מצב תשלומים: MOCK (דמו, בלי חיוב אמיתי). למעבר לאמיתי: SETUP.md שלב 4'
   : '• מצב תשלומים: אמיתי (טרנזילה)');
@@ -46,7 +53,10 @@ if (process.argv.includes('--online')) {
     console.log(`✗ לא ניתן להגיע ל-Supabase: ${e.message}`);
     process.exitCode = 1;
   }
-  const appUrl = (env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  // Codespaces: the public address needs a GitHub login, so probe the local port instead.
+  const appUrl = codespaceUrl(appEnv) && resolveAppUrl(appEnv) === codespaceUrl(appEnv)
+    ? `http://localhost:${/^\d{2,5}$/.test(appEnv.PORT ?? '') ? appEnv.PORT : '3000'}`
+    : resolveAppUrl(appEnv);
   try {
     const res = await fetch(appUrl, { signal: AbortSignal.timeout(10000) });
     console.log(res.ok ? `✓ האפליקציה מגיבה ב-${appUrl}` : `✗ האפליקציה החזירה ${res.status} ב-${appUrl}`);

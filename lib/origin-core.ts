@@ -14,6 +14,7 @@ function hostOf(url: string | undefined | null): string | null {
 
 /** Hosts this request legitimately came in on. */
 export function requestHosts(req: RequestLike, appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()): Set<string> {
+  // (Codespaces: the browser's host also arrives as X-Forwarded-Host, so no special case here.)
   const hosts = new Set<string>();
   const add = (h: string | null | undefined) => {
     const v = h?.split(',')[0]?.trim().toLowerCase();

@@ -19,6 +19,32 @@ function parseUrl(v: string): URL | null {
 
 const isLocalHost = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
 
+/** Public address of a GitHub Codespace's forwarded port, or null outside Codespaces. */
+export function codespaceUrl(env: EnvMap): string | null {
+  const name = env.CODESPACE_NAME?.trim();
+  const domain = env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN?.trim();
+  if (!name || !domain || !/^[a-z0-9-]+$/i.test(name) || !/^[a-z0-9.-]+$/i.test(domain)) return null;
+  const port = /^\d{2,5}$/.test(env.PORT?.trim() ?? '') ? env.PORT!.trim() : '3000';
+  return `https://${name}-${port}.${domain}`;
+}
+
+/**
+ * The app's public base URL (no trailing slash), used for invite links and
+ * payment iframes. An explicit NEXT_PUBLIC_APP_URL wins, except that a
+ * localhost / empty value inside GitHub Codespaces is replaced by the
+ * Codespace's own forwarded address (localhost does not open from the browser there).
+ */
+export function resolveAppUrl(env: EnvMap): string {
+  const explicit = env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, '');
+  const usable = explicit && !isPlaceholder(explicit) ? explicit : '';
+  const host = usable ? parseUrl(usable)?.hostname : undefined;
+  if (!usable || (host && isLocalHost(host))) {
+    const cs = codespaceUrl(env);
+    if (cs) return cs;
+  }
+  return usable || 'http://localhost:3000';
+}
+
 /** Returns a list of human-readable problems (Hebrew, no secret values). Empty = OK. */
 export function validateEnv(env: EnvMap): string[] {
   const problems: string[] = [];
