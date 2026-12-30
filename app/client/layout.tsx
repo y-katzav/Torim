@@ -8,7 +8,7 @@ export default async function ClientLayout({ children }: { children: React.React
   if (profile.role !== 'client') redirect('/provider');
   return (
     <>
-      <AppHeader name={profile.full_name || profile.email || ''} roleLabel="לקוח" />
+      <AppHeader name={profile.full_name || profile.email || ''} roleLabel="לקוח" homeHref="/client" accountHref="/client/account" />
       <main className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6">{children}</main>
     </>
   );
