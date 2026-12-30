@@ -1,6 +1,6 @@
 // Server-only environment access. Import only from server code.
 import 'server-only';
-import { isPlaceholder, parseUseMockPayments, resolveAppUrl, validateEnv } from './env-validation';
+import { isPlaceholder, parseUseMockPayments, validateEnv } from './env-validation';
 
 function required(name: string): string {
   const v = process.env[name]?.trim();
@@ -27,8 +27,7 @@ export const env = {
   supabaseUrl: () => required('NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, ''),
   supabaseAnonKey: () => required('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
   serviceRoleKey: () => required('SUPABASE_SERVICE_ROLE_KEY'),
-  // NEXT_PUBLIC_APP_URL, or the Codespace's own address when that is localhost/empty.
-  appUrl: () => resolveAppUrl(process.env),
+  appUrl: () => (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(/\/$/, ''),
   paymentsSecret: () => {
     const v = required('PAYMENTS_SECRET_KEY');
     if (v.length < 32) {
