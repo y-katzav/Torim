@@ -37,5 +37,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/payments/tranzila/callback).*)'],
+  // _vercel/*: Web Analytics / Speed Insights beacons, which need no session.
+  matcher: ['/((?!_next/static|_next/image|_vercel|favicon.ico|api/payments/tranzila/callback).*)'],
 };

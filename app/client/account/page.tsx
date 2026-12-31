@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { AccountView } from '@/components/AccountView';
 import { Badge, Card } from '@/components/ui';
 import { accountInfo } from '@/lib/account';
@@ -12,8 +13,9 @@ export const metadata = { title: 'האזור האישי · תורים' };
 export default async function ClientAccountPage() {
   const session = await getSessionProfile();
   const { supabase, user } = session;
+  if (!user) redirect('/login'); // also covers Supabase not being configured yet
   const [{ data: links }, { data: providers }] = await Promise.all([
-    supabase.from('provider_clients').select(SAFE_PROVIDER_CLIENT_COLUMNS).eq('client_id', user!.id).order('created_at'),
+    supabase.from('provider_clients').select(SAFE_PROVIDER_CLIENT_COLUMNS).eq('client_id', user.id).order('created_at'),
     supabase.from('providers').select(SAFE_PROVIDER_COLUMNS),
   ]);
   const byId = new Map((providers as Provider[] | null ?? []).map((p) => [p.id, p]));
