@@ -1,6 +1,7 @@
 import 'server-only';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { connection } from 'next/server';
 import type { Database } from '@/lib/database.types';
 import { env, isSupabaseConfigured } from '@/lib/env';
 
@@ -23,6 +24,8 @@ export async function supabaseServer() {
 
 /** Returns the verified user + profile, or nulls (also when Supabase isn't connected yet). */
 export async function getSessionProfile() {
+  // Per-user data: never prerender, even when Supabase isn't configured (no cookies() call then).
+  await connection();
   if (!isSupabaseConfigured()) {
     // Callers must check user/profile before using `supabase` (they all do).
     return { supabase: null as never, user: null, profile: null } as const;

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Heebo } from 'next/font/google';
+import { VercelInsights } from '@/components/VercelInsights';
 import './globals.css';
 
 const heebo = Heebo({ subsets: ['hebrew', 'latin'], display: 'swap' });
@@ -21,7 +22,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="he" dir="rtl">
-      <body className={`${heebo.className} min-h-dvh font-sans antialiased`}>{children}</body>
+      <body className={`${heebo.className} min-h-dvh font-sans antialiased`}>
+        {children}
+        <VercelInsights />
+      </body>
     </html>
   );
 }

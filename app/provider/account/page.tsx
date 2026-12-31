@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { AccountView } from '@/components/AccountView';
 import { Badge, Card } from '@/components/ui';
 import { accountInfo } from '@/lib/account';
@@ -11,10 +12,11 @@ export const metadata = { title: 'האזור האישי · תורים' };
 export default async function ProviderAccountPage() {
   const session = await getSessionProfile();
   const { supabase, user } = session;
+  if (!user) redirect('/login'); // also covers Supabase not being configured yet
   const [{ data: provider }, { count: clients }, { count: services }] = await Promise.all([
-    supabase.from('providers').select(SAFE_PROVIDER_COLUMNS).eq('id', user!.id).maybeSingle(),
-    supabase.from('provider_clients').select('id', { count: 'exact', head: true }).eq('provider_id', user!.id).eq('status', 'active'),
-    supabase.from('services').select('id', { count: 'exact', head: true }).eq('provider_id', user!.id).eq('is_active', true),
+    supabase.from('providers').select(SAFE_PROVIDER_COLUMNS).eq('id', user.id).maybeSingle(),
+    supabase.from('provider_clients').select('id', { count: 'exact', head: true }).eq('provider_id', user.id).eq('status', 'active'),
+    supabase.from('services').select('id', { count: 'exact', head: true }).eq('provider_id', user.id).eq('is_active', true),
   ]);
   const p = provider as Provider | null;
   const terminalReady = !!(p?.tranzila_supplier && p.has_tranzila_password);
